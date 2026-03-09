@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Vertex Link</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0d0d0d;}
+*{cursor:none!important;}
+
+/* Grille de fond */
+#grid{
+  position:fixed;inset:0;
+  background-image:
+    linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+  background-size: 25vw 25vh;
+  z-index:0;
+}
+
+#loader{
+  position:fixed;inset:0;z-index:10;
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:2rem;
+  transition:opacity 1s cubic-bezier(.16,1,.3,1);
+}
+#loader.exit{opacity:0;pointer-events:none;}
+
+/* Canvas logo pixélisé */
+#logo-canvas{
+  opacity:0;
+  transition:opacity .8s ease;
+  image-rendering:pixelated;
+}
+#logo-canvas.on{opacity:1;}
+
+/* Pourcentage */
+#pct{
+  font-family:'DM Mono',monospace;
+  font-weight:300;
+  font-size:clamp(1rem,2.5vw,1.4rem);
+  letter-spacing:.08em;
+  color:rgba(255,255,255,.75);
+  opacity:0;
+  transition:opacity .5s ease .3s;
+}
+#pct.on{opacity:1;}
+
+/* CHARGEMENT . . . */
+#label{
+  position:fixed;
+  bottom:clamp(2rem,5vh,4rem);
+  left:50%;transform:translateX(-50%);
+  font-family:'DM Mono',monospace;
+  font-weight:300;
+  font-size:clamp(.6rem,1.2vw,.75rem);
+  letter-spacing:.25em;
+  text-transform:uppercase;
+  color:rgba(255,255,255,.3);
+  opacity:0;
+  transition:opacity .5s ease .5s;
+  white-space:nowrap;
+}
+#label.on{opacity:1;}
+</style>
+</head>
+<body>
+<div id="grid"></div>
+<div id="loader">
+  <canvas id="logo-canvas" width="120" height="120"></canvas>
+  <div id="pct">0%</div>
+</div>
+<div id="label">CHARGEMENT . . .</div>
+
+<script>
+(function(){
+  // Dessiner le logo en pointillés sur canvas
+  const canvas = document.getElementById('logo-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = 120, H = 120;
+  const dotSize = 3, gap = 5;
+  const step = dotSize + gap;
+
+  // Charger logo.png puis pixeliser
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = function(){
+    // Dessiner en petit pour récupérer les pixels
+    const offscreen = document.createElement('canvas');
+    offscreen.width = Math.floor(W/step);
+    offscreen.height = Math.floor(H/step);
+    const oct = offscreen.getContext('2d');
+    oct.drawImage(img, 0, 0, offscreen.width, offscreen.height);
+    const data = oct.getImageData(0,0,offscreen.width,offscreen.height).data;
+
+    ctx.clearRect(0,0,W,H);
+    let dotIndex = 0;
+    const dots = [];
+    for(let y=0;y<offscreen.height;y++){
+      for(let x=0;x<offscreen.width;x++){
+        const i=(y*offscreen.width+x)*4;
+        const a=data[i+3];
+        const brightness=(data[i]+data[i+1]+data[i+2])/3;
+        if(a > 30){
+          dots.push({x:x*step+dotSize/2, y:y*step+dotSize/2, b:brightness, a:a});
+        }
+      }
+    }
+
+    // Animer l'apparition des points aléatoirement
+    dots.sort(()=>Math.random()-.5);
+    let shown = [];
+    const reveal = setInterval(()=>{
+      const batch = Math.ceil(dots.length/30);
+      for(let i=0;i<batch;i++){
+        if(dotIndex >= dots.length){ clearInterval(reveal); return; }
+        shown.push(dots[dotIndex++]);
+      }
+      ctx.clearRect(0,0,W,H);
+      shown.forEach(d=>{
+        const alpha = .25 + (d.a/255)*.6;
+        ctx.fillStyle = `rgba(255,255,255,${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, dotSize/2, 0, Math.PI*2);
+        ctx.fill();
+      });
+    }, 40);
+
+    canvas.classList.add('on');
+  };
+  img.onerror = function(){
+    // Fallback — dessiner "VL" en pointillés manuellement
+    canvas.classList.add('on');
+    ctx.fillStyle='rgba(255,255,255,.5)';
+    ctx.font='bold 60px sans-serif';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.fillText('VL',60,60);
+  };
+  img.src = 'logo.png';
+
+  // Apparition éléments
+  setTimeout(()=>{
+    document.getElementById('pct').classList.add('on');
+    document.getElementById('label').classList.add('on');
+  }, 200);
+
+  // Compteur
+  let cur=0, start=performance.now(), dur=3000;
+  const pctEl = document.getElementById('pct');
+  const labelEl = document.getElementById('label');
+  const msgs = [{at:0,t:'CHARGEMENT . . .'},{at:40,t:'DESIGN . . .'},{at:75,t:'OPTIMISATION . . .'},{at:95,t:'PRÊT . . .'}];
+  function ease(t){return t<.5?2*t*t:(4-2*t)*t-1;}
+
+  (function tick(now){
+    const raw=Math.min((now-start)/dur,1);
+    const p=raw<.88?ease(raw/.88)*.97:raw<.96?.97:.97+(raw-.96)/.04*.03;
+    const v=Math.round(p*100);
+    if(v!==cur){
+      cur=v;
+      pctEl.textContent=v+'%';
+      const m=msgs.filter(m=>v>=m.at).pop();
+      if(m) labelEl.textContent=m.t;
+    }
+    raw<1?requestAnimationFrame(tick):setTimeout(exit,400);
+  })(performance.now());
+
+  function exit(){
+    document.getElementById('loader').classList.add('exit');
+    document.getElementById('label').style.transition='opacity .8s ease';
+    document.getElementById('label').style.opacity='0';
+    setTimeout(()=>window.location.href='home.html',1000);
+  }
+})();
+</script>
+</body>
+</html>
